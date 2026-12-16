@@ -25,3 +25,4 @@
 # Temporary files
 *.log
 *.tmp
+composer.lock
