@@ -6,6 +6,9 @@
 /.phpunit.cache/
 /coverage/
 
+# Phpstan
+/var/
+
 # Code coverage and reports
 /build/
 /reports/

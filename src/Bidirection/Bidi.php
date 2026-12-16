@@ -5,91 +5,46 @@ declare(strict_types=1);
 namespace Hussein\Bidirection;
 
 use Hussein\Bidirection\Engine\UnicodeBidiEngine;
-use InvalidArgumentException;
+use Hussein\Bidirection\Enums\Direction;
+use Hussein\Bidirection\Shaping\ArabicShaper;
+use Hussein\Bidirection\ValueObjects\BidiAnalysis;
 
-/**
- * Public entry point for logical-to-visual conversion.
- *
- * Use this only for output targets that do not implement Unicode BiDi
- * themselves (for example, some legacy image or PDF drawing APIs).
- */
+/** Public API for Unicode Bidirectional Algorithm processing. */
 final class Bidi
 {
-    private function __construct()
-    {
-    }
+    private function __construct() {}
 
-    /**
-     * Analyze logical text without visually reordering it.
-     */
-    public static function analyze(
-        string $text,
-        Direction|string $direction = Direction::Auto,
-        bool $shapeArabic = true
-    ): BidiAnalysis {
-        return (new UnicodeBidiEngine())->analyze(
-            $text,
-            Direction::normalize($direction),
-            $shapeArabic
-        );
-    }
-
-    /**
-     * Reorder one logical line using levels resolved for its complete paragraph.
-     *
-     * The caller must break the paragraph first and pass the corresponding
-     * code-point and level slices. Paragraph level is 0 for LTR or 1 for RTL.
-     *
-     * @param list<int> $codePoints
-     * @param list<int> $levels
-     */
-    public static function reorderLine(
-        array $codePoints,
-        array $levels,
-        int $paragraphLevel
-    ): string {
-        return (new UnicodeBidiEngine())->reorderLine($codePoints, $levels, $paragraphLevel);
-    }
-
-    /**
-     * Convert a string or a list of independent lines into visual order.
-     *
-     * Array items are processed as independent paragraphs and returned as a
-     * numerically indexed list. For text laid out as one mixed-direction
-     * paragraph, convert the complete paragraph rather than each display line.
-     *
-     * @param string|array<array-key, mixed> $text
-     * @return string|list<string>
-     */
+    /** Convert complete logical text, including paragraph boundaries, to visual order. */
     public static function toVisual(
-        string|array $text,
-        Direction|string $direction = Direction::Auto,
-        bool $shapeArabic = true
-    ): string|array {
-        $baseDirection = Direction::normalize($direction);
-        $engine = new UnicodeBidiEngine();
-
-        if (is_string($text)) {
-            return $text === ''
-                ? ''
-                : $engine->toVisual($text, $baseDirection, $shapeArabic);
+        string $text,
+        Direction $direction = Direction::AUTO,
+        bool $shapeArabic = true,
+    ): string {
+        // Shape in logical order, where each letter's neighbours are known.
+        if ($shapeArabic) {
+            $text = ArabicShaper::shape($text);
         }
 
-        $result = [];
-        foreach ($text as $key => $line) {
-            if (!is_string($line)) {
-                throw new InvalidArgumentException(sprintf(
-                    'Expected every array item to be a string; item %s is %s.',
-                    (string) $key,
-                    get_debug_type($line)
-                ));
-            }
+        return (new UnicodeBidiEngine)->toVisual($text, $direction);
+    }
 
-            $result[] = $line === ''
-                ? ''
-                : $engine->toVisual($line, $baseDirection, $shapeArabic);
-        }
+    /** Analyze complete logical text without changing its logical code-point order. */
+    public static function analyze(string $text, Direction $direction = Direction::AUTO): BidiAnalysis
+    {
+        return (new UnicodeBidiEngine)->analyze($text, $direction);
+    }
 
-        return $result;
+    /**
+     * Reorder a single already-resolved line.
+     *
+     * The code points and levels must describe the same logical line. Pass the
+     * paragraph level returned by analysis for that line's paragraph.
+     *
+     * @param  array<array-key, mixed>  $codePoints
+     * @param  array<array-key, mixed>  $levels
+     */
+    public static function reorderLine(array $codePoints, array $levels, int $paragraphLevel): string
+    {
+        return (new UnicodeBidiEngine)->reorderLine($codePoints, $levels, $paragraphLevel);
     }
 }

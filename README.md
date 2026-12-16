@@ -1,37 +1,26 @@
-# Arabic BiDi for PHP
+# BiDi for PHP
 
-A standalone PHP library for converting logical Arabic and mixed-direction text into visual order for renderers that do not implement the Unicode Bidirectional Algorithm (BiDi).
+A dependency-free PHP implementation of the Unicode Bidirectional Algorithm (UAX #9), with optional Arabic/Persian contextual shaping as a separate utility.
 
-مكتبة PHP مستقلة لمعالجة اتجاه النص العربي والمختلط، للأنظمة التي لا تنفّذ خوارزمية Unicode BiDi بنفسها.
+تنفيذ مستقل لخوارزمية Unicode BiDi (UAX #9) بلغة PHP دون تبعيات تشغيلية، مع أداة اختيارية ومنفصلة لتشكيل الحروف العربية والفارسية.
 
 ## Important / تنبيه مهم
 
-Browsers, HTML and modern text engines already implement bidirectional rendering. Do not call `Bidi::toVisual()` before displaying text in a browser, or it may be reordered twice.
+Browsers, HTML, and modern text engines already implement bidirectional rendering and Arabic shaping. Do not convert text to visual order or presentation forms before displaying it in those environments; doing so can produce double-reordering or incorrect shaping.
 
-المتصفحات وHTML ومحركات النصوص الحديثة تدعم عرض الاتجاهين تلقائيًا. لا تستخدم `Bidi::toVisual()` قبل عرض النص في المتصفح حتى لا يُعاد ترتيبه مرتين.
-
-## Features / المميزات
-
-- Internal Unicode Bidirectional Algorithm implementation backed by generated Unicode Character Database tables.
-- Optional contextual shaping for common Arabic and Persian letters, intended for legacy renderers.
-- Automatic or explicit paragraph direction: auto, left-to-right, or right-to-left.
-- UTF-8 validation and Unicode scalar validation at public API boundaries.
-- Paragraph analysis with code points, embedding levels and paragraph levels.
-- Grapheme-aware wrapping by character clusters (not by pixel width).
-- No third-party runtime dependency for BiDi processing.
-- The legacy `ArabicUtf8` compatibility API has been removed.
+المتصفحات وHTML ومحركات النصوص الحديثة تنفذ خوارزمية الاتجاهين وتشكيل العربية تلقائيًا. لا تحوّل النص إلى الترتيب المرئي أو إلى Presentation Forms قبل عرضه فيها، حتى لا يحدث انعكاس مزدوج أو تشكيل غير صحيح.
 
 ## Requirements / المتطلبات
 
 - PHP 8.2 or later.
-- Composer.
-- The `mbstring` PHP extension for grapheme-aware wrapping.
+- Composer for installation.
+- No required PHP extensions and no runtime Composer dependencies.
 
 ## Installation / التثبيت
 
-Install the stable 1.x release with Composer:
-
-    composer require helturkey/bidi:^1.0
+```sh
+composer require helturkey/bidi
+```
 
 ## Quick start / البدء السريع
 
@@ -41,80 +30,143 @@ Install the stable 1.x release with Composer:
 require __DIR__ . '/vendor/autoload.php';
 
 use Hussein\Bidirection\Bidi;
-use Hussein\Bidirection\Direction;
-use Hussein\Bidirection\TextLayout;
+use Hussein\Bidirection\Enums\Direction;
 
 $logical = 'Price: 125.50 USD — السعر';
 
 // Use visual conversion only for a renderer without native BiDi support.
 $visual = Bidi::toVisual($logical);
 
-// Force a paragraph direction when required by the output target.
-$rtl = Bidi::toVisual('نص عربي', Direction::Rtl);
-$ltr = Bidi::toVisual('English text', Direction::Ltr);
-
-// Wraps logical text; this call does not itself perform BiDi reordering.
-$wrapped = TextLayout::wrap($logical, width: 24);
-
-echo $visual;
+// Force the paragraph direction when the output format requires it.
+$rtl = Bidi::toVisual('نص عربي', Direction::RTL);
+$ltr = Bidi::toVisual('English text', Direction::LTR);
 ```
 
-## API / الواجهة العامة
+`Bidi::toVisual()` accepts one complete logical text string. It handles paragraph boundaries in the supplied string. Do not split one mixed-direction paragraph into display lines before resolving it: the resolved embedding levels can depend on the complete paragraph.
 
-### `Bidi::toVisual(string|array $text, Direction|string $direction = Direction::Auto, bool $shapeArabic = true): string|array`
+### Test real Arabic text from the console
 
-Converts a string or a list of independent paragraphs to visual order. Array entries must be strings and are returned as a numerically indexed list. Direction values are `auto`, `L`/`LTR`, and `R`/`RTL`.
+The package includes a small CLI runner for trying real-world text without writing a PHP file. From the package root, install the development autoloader once:
 
-تحوّل نصًا واحدًا أو قائمة من الفقرات المستقلة إلى الترتيب المرئي. يجب أن تكون عناصر المصفوفة نصوصًا، وتُعاد النتائج في قائمة رقمية الفهارس. القيم المقبولة للاتجاه هي `auto` و`L`/`LTR` و`R`/`RTL`.
-
-```php
-$visual = Bidi::toVisual('السعر 125 جنيهًا — Price');
-$visualParagraphs = Bidi::toVisual([
-    'السطر الأول',
-    'English line',
-    'السعر 125 جنيهًا',
-]);
-
-// Disable presentation-form shaping when the renderer shapes Arabic itself.
-$unshaped = Bidi::toVisual('سلام', Direction::Rtl, shapeArabic: false);
+```sh
+composer install
 ```
 
-Array input treats each item as a separate paragraph. Do not split one mixed-direction paragraph into display lines and analyze the fragments independently: the resolved embedding levels can depend on the complete paragraph.
+Pass the text as a quoted argument and choose the paragraph direction:
 
-### `Bidi::analyze()` and `Bidi::reorderLine()`
+```sh
+php bin/bidi.php --direction=rtl 'السعر 125.50 USD — شامل الضريبة'
+php bin/bidi.php --direction=auto 'قال المتنبي: على قدر أهل العزم تأتي العزائم'
+php bin/bidi.php --direction=ltr 'Order رقم 125 جاهز للاستلام'
+```
 
-For a renderer that chooses its own line breaks, analyze the complete logical paragraph first, then provide each line's matching code-point and resolved-level slices to `reorderLine()`:
+Read text from a file or pipe it through standard input:
+
+```sh
+cat arabic-sample.txt | php bin/bidi.php --direction=auto
+printf '%s' 'اللغة العربية جميلة' | php bin/bidi.php --direction=rtl
+```
+
+Inspect resolved levels and the exact Unicode sequence when debugging:
+
+```sh
+php bin/bidi.php --direction=rtl --analyze --codepoints 'السعر (125.50) جنيه'
+```
+
+`--analyze` prints each input code point, its original bidi class, its resolved embedding level, and its paragraph level. `--codepoints` prints both the logical input sequence and the resulting visual sequence as `U+XXXX` values. The code-point sequence is the reliable way to inspect the algorithm: a terminal may apply its own bidirectional rendering when displaying the output string, making the visual line look reordered again. The CLI does not apply Arabic shaping; test BiDi ordering separately from glyph shaping.
+
+### Paragraph analysis and line reordering
+
+Analyze the complete logical paragraph first when the rendering target chooses its own line boundaries:
 
 ```php
-$analysis = Bidi::analyze($logicalParagraph, Direction::Rtl);
+$analysis = Bidi::analyze($logical, Direction::AUTO);
 
-// After the renderer chooses line boundaries:
+// Map each renderer line to matching code-point and level slices.
 $visualLine = Bidi::reorderLine($lineCodePoints, $lineLevels, $paragraphLevel);
 ```
 
-`BidiAnalysis` exposes `codePoints`, `levels`, `paragraphLevels`, `logicalText()`, `paragraphLevelAt()`, and `visualText`. Code points and levels are indexed by Unicode code point, not UTF-8 byte offset. The caller is responsible for mapping renderer line boundaries back to those indexes.
+`Hussein\Bidirection\ValueObjects\BidiAnalysis` exposes:
 
-### `TextLayout::wrap(string $text, int $width = 75, string $break = "\n", bool $cut = false): string`
+- `codePoints`: original logical code points, including directional formatting controls.
+- `levels`: resolved embedding levels in logical code-point order, before line-specific L1 resets.
+- `paragraphLevels`: paragraph embedding level for each original code point.
+- `visualText`: visual order when the complete paragraph is treated as one line.
+- `visualOrderIndices`: original logical code-point indexes in visual order. Characters removed by X9 are omitted; mirrored characters retain the index of their source character.
+- `logicalText()`, `count()`, and `paragraphLevelAt()`.
 
-Wraps logical text based on extended grapheme clusters rather than bytes or pixels. Existing paragraph breaks are retained and CRLF/CR are normalized to LF.
+Code-point indexes are not UTF-8 byte offsets. `reorderLine()` applies line-specific L1 resets, L2 reordering, and mirrored-character substitution to the supplied line. The caller is responsible for mapping line boundaries to code-point indexes.
 
-- `width` must be greater than zero.
-- `break` must not be empty.
-- With `cut: false`, an unbreakable word remains intact when no whitespace exists.
-- Invalid UTF-8 and invalid arguments raise `InvalidArgumentException`.
+### Optional Arabic shaping
 
-## Unicode algorithm and limitations
+Arabic shaping is deliberately separate from BiDi processing. It is not enabled implicitly by `Bidi::toVisual()`:
 
-The internal engine uses generated Unicode Character Database 18.0.0 property tables for bidirectional classes, joining types, mirroring and paired brackets. The reproducible table generator is `tools/generate-unicode-data.php`; source attribution and applicable Unicode data terms are documented in [UNICODE-LICENSE.md](UNICODE-LICENSE.md).
+```php
+use Hussein\Bidirection\Shaping\ArabicShaper;
 
-**Conformance status:** this is an independent implementation under active validation. The project's focused regression tests do not establish full conformance to Unicode Standard Annex #9. Before relying on it for every language and complex control sequence, run and pass the official [`BidiTest.txt`](https://www.unicode.org/Public/18.0.0/ucd/BidiTest.txt) and [`BidiCharacterTest.txt`](https://www.unicode.org/Public/18.0.0/ucd/BidiCharacterTest.txt) suites.
+$shapedText = ArabicShaper::shape('سلام');
+```
 
-Current limitations:
+`ArabicShaper` maps a supported set of Arabic and Persian letters to Unicode Presentation Forms. It is a compatibility helper for a plain Arabic string or an already-isolated directional run when the renderer cannot shape Arabic itself. It is not an OpenType shaping engine, does not implement full GSUB/GPOS behavior, does not resolve BiDi level-run boundaries, and does not cover every cursive script. Do not use it as a shaping stage for arbitrary mixed-direction text: UAX #9 shaping belongs after implicit-level resolution and is limited to a level run. Keep the original logical text as the canonical stored value.
 
-- Arabic shaping covers common Arabic and Persian letters. It is not a general OpenType shaping engine and does not cover every cursive script.
-- Rule L3 combining-mark display behavior and a complete line-layout pipeline are not implemented.
-- `TextLayout` wraps logical text by grapheme clusters; it does not resolve BiDi levels or implement the Unicode line-breaking algorithm.
-- Visual-order output is intended for legacy renderers. Keep logical text in storage and prefer native BiDi rendering where available.
+## Console testing
+
+The package includes `bin/bidi.php` for testing real text from a terminal. Install the development dependencies first:
+
+```sh
+composer install
+```
+
+The CLI defaults to `--display`, which prints the original logical input unchanged. This is intentional: terminals and terminal emulators may apply their own bidirectional rendering, so printing a reordered string can make the algorithm's output look reversed a second time.
+
+```sh
+# Print the original input; let the terminal render it.
+php bin/bidi.php --display --direction=auto "قال المتنبي: على قدر أهل العزم تأتي العزائم"
+
+# Print the code-point sequence reordered by the BiDi engine.
+php bin/bidi.php --visual --direction=auto "قال المتنبي: على قدر أهل العزم تأتي العزائم"
+
+# Inspect bidi classes and resolved embedding levels without relying on glyph display.
+php bin/bidi.php --analyze --direction=rtl "السعر 125.50 USD"
+
+# Print logical and visual Unicode scalar sequences.
+php bin/bidi.php --visual --codepoints --direction=rtl "السعر (125.50) جنيه"
+
+# Read input from a file or a pipe.
+cat arabic-sample.txt | php bin/bidi.php --display --direction=auto
+```
+
+`--display` and `--visual` are mutually exclusive. `--analyze` can be combined with either mode; it prints the logical analysis table and a second visual-to-logical mapping table. The latter shows each visual position, its source index in the logical input, original code point, bidi class, and resolved level. `--codepoints` prints Unicode scalar values in logical and visual output order, plus the visual-to-logical index sequence. These are code-point sequences, not terminal glyph positions.
+
+## Package structure
+
+The source is organized by responsibility:
+
+- `Bidi.php`: small public facade.
+- `Enums/Direction.php`: paragraph direction (`AUTO`, `LTR`, `RTL`).
+- `ValueObjects/BidiAnalysis.php`: immutable analysis result.
+- `Engine/ParagraphResolver.php`: paragraph-level UAX #9 resolution.
+- `Engine/LineReorderer.php`: line-level resets, reordering, combining-mark order, and mirroring.
+- `Engine/UnicodeBidiEngine.php`: coordinates paragraph and line processing.
+- `Shaping/ArabicShaper.php`: optional Arabic/Persian presentation-form shaping.
+- `Data/UnicodeData.php` and `Support/Unicode.php`: generated properties and Unicode helpers.
+
+Tests mirror these responsibilities under `tests/Unit/`, and the Unicode table generator is under `tools/unicode/`.
+
+## Unicode data and algorithm
+
+The engine uses generated Unicode Character Database 18.0.0 tables for bidirectional classes, joining types, mirroring, and paired brackets. The reproducible generator is `tools/unicode/generate-unicode-data.php`. Unicode data attribution and terms are documented in [UNICODE-LICENSE.md](UNICODE-LICENSE.md).
+
+The engine separates paragraph-level resolution from line-level reordering and handles isolating run sequences before weak, bracket, neutral, and implicit-level resolution. It applies L1 and L2 for the supplied line and mirrored-character substitution after reordering. Zero-width joiner and non-joiner controls are retained in visual output; for shaping-sensitive mixed-direction text, preserve the logical source and let a native or full script-shaping renderer use its original adjacency information.
+
+**Conformance status:** focused project tests are not a substitute for the official UAX #9 conformance suites. Full conformance against the Unicode 18.0.0 `BidiTest.txt` and `BidiCharacterTest.txt` datasets has not yet been established. Do not treat this package as fully conformant until those suites are integrated and pass. See [CONFORMANCE.md](CONFORMANCE.md).
+
+Known boundaries:
+
+- No line-breaking algorithm or automatic layout engine is included. Callers must establish line boundaries before invoking `reorderLine()`.
+- L3 restores the base-then-mark code-point order for right-to-left combining sequences; it does not perform glyph positioning or shaping.
+- Arabic shaping remains a limited, optional presentation-form mapper rather than a full script-shaping system.
+- Visual-order conversion is for output targets without native BiDi support. Prefer native rendering where available.
 
 ## Development and tests / التطوير والاختبارات
 
@@ -123,10 +175,15 @@ composer install
 composer validate --strict
 composer test
 composer analyse
+composer format
 composer audit
 ```
 
-The suite includes exact visual-order regression cases, directional-level assertions, public-input validation, and generated-Unicode-table integrity checks. See [CONFORMANCE.md](CONFORMANCE.md) for the current conformance status.
+The test suite covers public API behavior, mixed-direction examples, formatting controls and isolates, line reordering, input validation, Arabic shaping, and generated Unicode data integrity.
+
+## Source
+
+This package originated in work for [موسوعة الشعراء](https://poetspedia.com) and is maintained as an independent PHP library.
 
 ## Source:
 This package started as part of the core behind [موسوعة الشعراء](https://poetspedia.com), then became open source to help Arabic poetry developers, researchers, and linguists.

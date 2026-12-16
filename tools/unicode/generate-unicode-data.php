@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Generate the compact Unicode tables used by helturkey/bidi.
  *
  * Usage:
- *   php tools/generate-unicode-data.php /path/to/ucd
+ *   php tools/unicode/generate-unicode-data.php /path/to/ucd
  *
  * The directory must contain:
  *   extracted/DerivedBidiClass.txt
@@ -18,22 +18,21 @@ declare(strict_types=1);
  * Download these files from https://www.unicode.org/Public/18.0.0/ucd/.
  * This generator stores only ranges/entries that differ from UBA defaults.
  */
-
 if ($argc !== 2) {
-    fwrite(STDERR, "Usage: php tools/generate-unicode-data.php /path/to/ucd\n");
+    fwrite(STDERR, "Usage: php tools/unicode/generate-unicode-data.php /path/to/ucd\n");
     exit(2);
 }
 
 $root = rtrim($argv[1], DIRECTORY_SEPARATOR);
 $files = [
-    'bidi' => $root . '/extracted/DerivedBidiClass.txt',
-    'joining' => $root . '/extracted/DerivedJoiningType.txt',
-    'mirroring' => $root . '/BidiMirroring.txt',
-    'brackets' => $root . '/BidiBrackets.txt',
+    'bidi' => $root.'/extracted/DerivedBidiClass.txt',
+    'joining' => $root.'/extracted/DerivedJoiningType.txt',
+    'mirroring' => $root.'/BidiMirroring.txt',
+    'brackets' => $root.'/BidiBrackets.txt',
 ];
 
 foreach ($files as $file) {
-    if (!is_file($file)) {
+    if (! is_file($file)) {
         fwrite(STDERR, "Missing required UCD file: {$file}\n");
         exit(2);
     }
@@ -69,7 +68,7 @@ function parseProperties(string $path, array $aliases, string $default, string $
             continue;
         }
 
-        for ($cp = $start; $cp <= $end; ++$cp) {
+        for ($cp = $start; $cp <= $end; $cp++) {
             $map[$cp] = $value;
         }
     }
@@ -79,7 +78,7 @@ function parseProperties(string $path, array $aliases, string $default, string $
     $last = null;
     $previous = null;
 
-    for ($cp = 0; $cp <= 0x10FFFF; ++$cp) {
+    for ($cp = 0; $cp <= 0x10FFFF; $cp++) {
         $value = $map[$cp];
 
         if ($value === $omit) {
@@ -93,6 +92,7 @@ function parseProperties(string $path, array $aliases, string $default, string $
 
         if ($start !== null && $value === $previous && $cp === $last + 1) {
             $last = $cp;
+
             continue;
         }
 
@@ -145,7 +145,7 @@ foreach (file($files['brackets'], FILE_IGNORE_NEW_LINES) ?: [] as $line) {
 }
 
 $version = '18.0.0';
-$path = dirname(__DIR__) . '/src/Bidirection/Data/UnicodeData.php';
+$path = dirname(__DIR__, 2).'/src/Bidirection/Data/UnicodeData.php';
 $renderRanges = static function (array $ranges): string {
     $lines = [];
     foreach ($ranges as [$start, $end, $value]) {
@@ -160,7 +160,7 @@ $renderMap = static function (array $map, bool $brackets = false): string {
         if ($brackets) {
             $lines[] = sprintf("        0x%X => [0x%X, '%s'],", $cp, $value[0], $value[1]);
         } else {
-            $lines[] = sprintf("        0x%X => 0x%X,", $cp, $value);
+            $lines[] = sprintf('        0x%X => 0x%X,', $cp, $value);
         }
     }
 
@@ -168,16 +168,16 @@ $renderMap = static function (array $map, bool $brackets = false): string {
 };
 
 $content = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Hussein\\Bidirection\\Data;\n\n"
-    . "/** Generated from Unicode Character Database {$version}; do not edit manually. */\n"
-    . "final class UnicodeData\n{\n    public const VERSION = '{$version}';\n\n"
-    . "    /** @var list<array{int, int, string}> */\n    public const BIDI_RANGES = [\n"
-    . $renderRanges($bidi) . "\n    ];\n\n"
-    . "    /** @var list<array{int, int, string}> */\n    public const JOINING_RANGES = [\n"
-    . $renderRanges($joining) . "\n    ];\n\n"
-    . "    /** @var array<int, int> */\n    public const MIRRORING = [\n"
-    . $renderMap($mirroring) . "\n    ];\n\n"
-    . "    /** @var array<int, array{int, string}> */\n    public const BRACKETS = [\n"
-    . $renderMap($brackets, true) . "\n    ];\n}\n";
+    ."/** Generated from Unicode Character Database {$version}; do not edit manually. */\n"
+    ."final class UnicodeData\n{\n    public const VERSION = '{$version}';\n\n"
+    ."    /** @var list<array{int, int, string}> */\n    public const BIDI_RANGES = [\n"
+    .$renderRanges($bidi)."\n    ];\n\n"
+    ."    /** @var list<array{int, int, string}> */\n    public const JOINING_RANGES = [\n"
+    .$renderRanges($joining)."\n    ];\n\n"
+    ."    /** @var array<int, int> */\n    public const MIRRORING = [\n"
+    .$renderMap($mirroring)."\n    ];\n\n"
+    ."    /** @var array<int, array{int, string}> */\n    public const BRACKETS = [\n"
+    .$renderMap($brackets, true)."\n    ];\n}\n";
 
 if (file_put_contents($path, $content) === false) {
     fwrite(STDERR, "Unable to write generated file: {$path}\n");
